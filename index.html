@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+
+<title>Codeforces Analyzer</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+
+body{
+    margin:0;
+    padding:30px;
+    background:#0f1117;
+    color:white;
+    font-family:Arial;
+}
+
+.container{
+    width:1400px;
+    margin:auto;
+}
+
+.card{
+    background:#1b1f2a;
+    border-radius:15px;
+    padding:20px;
+    margin-bottom:25px;
+    box-shadow:0 0 10px rgba(0,0,0,0.4);
+}
+
+.title{
+    font-size:28px;
+    font-weight:bold;
+    margin-bottom:20px;
+}
+
+.flex{
+    display:flex;
+    gap:30px;
+    align-items:center;
+}
+
+.avatar{
+    width:120px;
+    height:120px;
+    border-radius:50%;
+}
+
+.info{
+    font-size:18px;
+    line-height:1.8;
+}
+
+.contest{
+    border:1px solid #333;
+    border-radius:10px;
+    padding:15px;
+    margin-top:15px;
+}
+
+.problem{
+    margin-left:20px;
+    margin-top:10px;
+}
+
+.green{
+    color:#00ff99;
+}
+
+.red{
+    color:#ff6666;
+}
+
+.orange{
+    color:orange;
+}
+
+.gray{
+    color:#aaa;
+}
+
+canvas{
+    background:white;
+    border-radius:10px;
+    padding:10px;
+}
+
+button{
+    padding:10px 20px;
+    margin-right:10px;
+    border:none;
+    border-radius:8px;
+    cursor:pointer;
+    background:#2d8cff;
+    color:white;
+    font-size:16px;
+}
+
+button:hover{
+    background:#1f6fe5;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<div class="card">
+<div class="title">Codeforces Analyzer</div>
+
+<div class="flex">
+
+<img id="avatar"
+class="avatar">
+
+<div class="info">
+
+<div>
+Handle:
+<span id="handle"></span>
+</div>
+
+<div>
+Rank:
+<span id="rank"></span>
+</div>
+
+<div>
+Current Rating:
+<span id="currentRating"></span>
+</div>
+
+<div>
+Max Rating:
+<span id="maxRating"></span>
+</div>
+
+<div>
+Contest Count:
+<span id="contestCount"></span>
+</div>
+
+<div>
+Recent 180 Days Contest:
+<span id="recent180Count"></span>
+</div>
+
+<div>
+Recent 180 Days Max Rating:
+<span id="max180Rating"></span>
+</div>
+
+</div>
+</div>
+</div>
+
+<div class="card">
+<div class="title">
+Rating History
+</div>
+
+<canvas id="ratingChart"></canvas>
+</div>
+
+<div class="card">
+
+<div class="title">
+Problem Rating Statistics
+</div>
+
+<button onclick="showAll()">
+All
+</button>
+
+<button onclick="showYear()">
+1 Year
+</button>
+
+<button onclick="show180()">
+180 Days
+</button>
+
+<button onclick="showMonth()">
+1 Month
+</button>
+
+<canvas id="problemChart"></canvas>
+
+</div>
+
+<div class="card">
+    <div class="title">Contest Details</div>
+    <div id="contestContainer"></div>
+</div>
+<div class="card">
+    <div class="title">
+        Contest Standings (排名榜详细得分)
+    </div>
+    <div id="standingsContainer"></div>
+</div>
+
+<script>
+
+function getColor(rating){
+
+    if(rating < 1200)
+        return "#808080";
+
+    if(rating < 1400)
+        return "#008000";
+
+    if(rating < 1600)
+        return "#03A89E";
+
+    if(rating < 1900)
+        return "#0000FF";
+
+    if(rating < 2100)
+        return "#AA00AA";
+
+    if(rating < 2400)
+        return "#FF8C00";
+
+    return "#FF0000";
+}
+
+fetch("user_full.json")
+.then(res => res.json())
+.then(data => {
+
+    document.getElementById("avatar").src =
+        data.avatar;
+
+    document.getElementById("handle").innerHTML =
+        `<span style="color:${getColor(data.currentRating)}">
+        ${data.handle}
+        </span>`;
+
+    document.getElementById("rank").innerText =
+        data.rankTitle;
+
+    document.getElementById("currentRating").innerHTML =
+        `<span style="color:${getColor(data.currentRating)}">
+        ${data.currentRating}
+        </span>`;
+
+    document.getElementById("maxRating").innerHTML =
+        `<span style="color:${getColor(data.maxRating)}">
+        ${data.maxRating}
+        </span>`;
+
+    document.getElementById("contestCount").innerText =
+        data.contestCount;
+
+    document.getElementById("recent180Count").innerText =
+        data.recent180Count;
+
+    document.getElementById("max180Rating").innerText =
+        data.max180Rating;
+
+const recentRating =
+    [...data.ratingHistory.slice(0,50)].reverse();
+
+const labels =
+    recentRating.map(
+        x => x.contestName
+    );
+
+const ratings =
+    recentRating.map(
+        x => x.newRating
+    );
+    new Chart(
+        document.getElementById("ratingChart"),
+        {
+            type:"line",
+
+            data:{
+                labels:labels,
+
+                datasets:[{
+                    label:"Rating",
+
+                    data:ratings,
+
+                    tension:0.1
+                }]
+            },
+
+            options:{
+                responsive:true,
+
+                plugins:{
+                    legend:{
+                        display:true
+                    }
+                }
+            }
+        }
+    );
+
+    let problemChart;
+
+    function renderProblemChart(obj,title){
+
+        const labels =
+            Object.keys(obj)
+            .sort((a,b)=>Number(a)-Number(b));
+
+        const values =
+            labels.map(x=>obj[x]);
+
+        if(problemChart)
+            problemChart.destroy();
+
+        problemChart =
+            new Chart(
+                document.getElementById("problemChart"),
+                {
+                    type:"bar",
+
+                    data:{
+                        labels:labels,
+
+                        datasets:[{
+                            label:title,
+
+                            data:values
+                        }]
+                    },
+
+                    options:{
+                        responsive:true
+                    }
+                }
+            );
+    }
+
+    window.showAll = function(){
+
+        renderProblemChart(
+            data.allProblemStats,
+            "All Problems"
+        );
+    }
+
+    window.showYear = function(){
+
+        renderProblemChart(
+            data.yearProblemStats,
+            "1 Year"
+        );
+    }
+
+    window.show180 = function(){
+
+        renderProblemChart(
+            data.halfYearProblemStats,
+            "180 Days"
+        );
+    }
+
+    window.showMonth = function(){
+
+        renderProblemChart(
+            data.monthProblemStats,
+            "1 Month"
+        );
+    }
+
+    showAll();
+
+    const container =
+        document.getElementById(
+            "contestContainer"
+        );
+
+    data.contestDetails.slice(-30).reverse().forEach(c => {
+
+        const div =
+            document.createElement("div");
+
+        div.className = "contest";
+
+        let html = "";
+
+        html += `
+        <h2>${c.contestName}</h2>
+
+        <div>
+        Contest ID:
+        ${c.contestId}
+        </div>
+
+        <div>
+        Rank:
+        ${c.rank}
+        </div>
+
+        <div>
+        Rating:
+        <span style="
+        color:${getColor(c.oldRating)}
+        ">
+        ${c.oldRating}
+        </span>
+
+        →
+
+        <span style="
+        color:${getColor(c.newRating)}
+        ">
+        ${c.newRating}
+        </span>
+        </div>
+
+        <div>
+        Solved During Contest:
+        <span class="green">
+        ${c.solvedCount}
+        </span>
+        </div>
+
+        <div>
+        Upsolved After Contest:
+        <span class="orange">
+        ${c.upsolveCount}
+        </span>
+        </div>
+
+        <div>
+        Total Solved:
+        <span class="green">
+        ${c.totalSolved}
+        </span>
+        </div>
+
+        <div style="margin-top:10px;">
+        Problems:
+        </div>
+        `;
+
+        c.problems.forEach(p => {
+
+            html += `
+            <div class="problem">
+
+            Problem:
+            <b>${p.index}</b>
+
+            |
+
+            Rating:
+            <span style="
+            color:${getColor(p.rating)}
+            ">
+            ${p.rating || "Unknown"}
+            </span>
+
+            |
+
+            ${p.upsolve ?
+            '<span class="orange">Upsolved</span>'
+            :
+            '<span class="green">Solved In Contest</span>'
+            }
+
+            </div>
+            `;
+        });
+
+        div.innerHTML = html;
+
+        container.appendChild(div);
+
+    });
+
+const standingsContainer = document.getElementById("standingsContainer");
+
+if(data.standings && data.standings.length > 0) {
+   
+    data.standings.slice(-30).reverse().forEach(c => {
+        const div = document.createElement("div");
+        div.className = "contest";
+        
+        let html = "";
+        
+        html += `
+        <h2>${c.contestName}</h2>
+        
+        <div>
+        Contest ID: ${c.contestId}
+        </div>
+        
+        <div>
+        Contest Rank: 
+        <span style="color:#ffaa00; font-weight:bold;">
+        ${c.contestRank || 'N/A'}
+        </span>
+        </div>
+        
+        <div>
+        Contest Points: 
+        <span class="green">
+        ${c.contestPoints || '0'}
+        </span>
+        </div>
+        
+        <div>
+        Penalty: 
+        <span class="orange">
+        ${c.contestPenalty || '0'}
+        </span>
+        </div>
+        
+        <div style="margin-top:10px;">
+        Problem Scores:
+        </div>
+        `;
+        
+        if(c.problemScores && c.problemScores.length > 0) {
+            c.problemScores.forEach(p => {
+                
+                const isSolved = p.points > 0;
+                const scoreColor = isSolved ? "#00ff99" : "#ff6666";
+                
+                html += `
+                <div class="problem">
+                    Problem: <b>${p.index}</b> |
+                    Points: <span style="color:${scoreColor}">${p.points}</span> |
+                    Rejected: ${p.rejectedCount || 0}
+                    ${p.submitTime ? `| Submit Time: ${Math.floor(p.submitTime / 60)}:${(p.submitTime % 60).toString().padStart(2,'0')}` : '| Not Solved'}
+                    ${isSolved ? '<span class="green"> ✓ Solved</span>' : '<span class="red"> ✗ Not Solved</span>'}
+                </div>
+                `;
+            });
+        } else {
+            html += `<div class="problem gray">No problem scores available</div>`;
+        }
+        
+        div.innerHTML = html;
+        standingsContainer.appendChild(div);
+    });
+} else {
+    standingsContainer.innerHTML = `<div class="contest gray">No standings data available</div>`;
+}
+
+})
+.catch(err => {
+
+    console.log(err);
+
+    alert(
+        "读取 user_full.json 失败"
+    );
+
+});
+
+</script>
+
+</body>
+</html>
